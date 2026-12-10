@@ -281,6 +281,11 @@ footer h4{margin:0 0 14px;font-size:14px;font-weight:600;opacity:.6}footer p{mar
 .mini{display:flex;gap:4px}.mini button,.add{min-height:34px;min-width:34px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}.add{padding:0 14px;justify-self:start;color:var(--accInk);font-weight:600}
 .phf{display:flex;gap:14px;align-items:center}.phf img,.phf .ph0{width:72px;height:72px;border-radius:14px;object-fit:cover;background:var(--al);flex:none}
 #admMsg{font-size:14px;margin:0;min-height:1.3em;flex-basis:100%}
+.stc{border:1px solid var(--line);border-radius:14px;background:var(--sf);padding:16px;display:grid;gap:14px}
+.stc .sh{display:flex;justify-content:space-between;align-items:center;gap:10px;font-weight:600}
+.kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.kpis div{background:var(--al);border-radius:10px;padding:10px 12px;font-size:12px;color:var(--mute)}.kpis b{display:block;font-size:24px;color:var(--ink);line-height:1.2}
+.bars{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;align-items:end;height:110px}.bars div{display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:4px;height:100%;font-size:11px;color:var(--mute)}.bars i{display:block;width:100%;background:var(--acc);border-radius:6px 6px 2px 2px;min-height:2px}.bars span{color:var(--ink);font-weight:600}
+@media(max-width:480px){.kpis b{font-size:20px}}
 @media(max-width:560px){.duo{grid-template-columns:1fr}}
 </style>
 <div id="adm" role="dialog" aria-modal="true" aria-labelledby="admT">
@@ -1014,6 +1019,36 @@ $("cform").addEventListener("submit", async e => {
   }finally{ $("fBtn").disabled = false; }
 });
 
+/* ===== Compteur de visites (service gratuit Abacus) ===== */
+const STATS = "https://abacus.jasoncameron.dev", NS = "davidalse-portfolio";
+const dayKey = d => "d-" + d.getFullYear() + "-" + String(d.getMonth()+1).padStart(2,"0") + "-" + String(d.getDate()).padStart(2,"0");
+const noTrack = () => store.get("da-notrack") === "1";
+(function track(){
+  if(!/^https?:$/.test(location.protocol) || /localhost|127\.0\.0\.1|claude/.test(location.hostname) || noTrack()) return;
+  let seen = null; try{ seen = sessionStorage.getItem("da-viewed"); }catch(e){}
+  if(seen) return; try{ sessionStorage.setItem("da-viewed","1"); }catch(e){}
+  const hit = k => fetch(`${STATS}/hit/${NS}/${k}`).catch(() => {});
+  hit("views"); hit(dayKey(new Date()));
+  if(store.get("da-visitor") !== "1"){ store.set("da-visitor","1"); hit("visitors"); }
+})();
+async function getCount(k){ try{ const r = await fetch(`${STATS}/get/${NS}/${k}`); if(!r.ok) return 0; const j = await r.json(); return +j.value || 0; }catch(e){ return null; } }
+let statsCache = "";
+async function loadStats(){
+  const box = $("statsBox"); if(!box) return;
+  box.innerHTML = `<p class="note" style="background:var(--al)">Chargement des statistiques…</p>`;
+  const days = [...Array(7)].map((_,i) => { const d = new Date(); d.setDate(d.getDate() - (6-i)); return d; });
+  const vals = await Promise.all([getCount("views"), getCount("visitors"), ...days.map(d => getCount(dayKey(d)))]);
+  if(vals[0] === null){ box.innerHTML = `<p class="note">Statistiques indisponibles ici. Elles s'affichent sur le site en ligne (davidalse.netlify.app).</p>`; return; }
+  const [total, uniq, ...per] = vals, max = Math.max(1, ...per), today = per[6] || 0, week = per.reduce((a,b) => a + (b||0), 0);
+  const DN = ["dim.","lun.","mar.","mer.","jeu.","ven.","sam."];
+  box.innerHTML = `<div class="kpis"><div><b>${total.toLocaleString("fr-FR")}</b>vues au total</div><div><b>${uniq.toLocaleString("fr-FR")}</b>visiteurs uniques</div><div><b>${today.toLocaleString("fr-FR")}</b>vues aujourd'hui</div></div>
+    <div style="font-size:13px;color:var(--mute)">7 derniers jours : <b style="color:var(--ink)">${week.toLocaleString("fr-FR")}</b> vues</div>
+    <div class="bars">${per.map((v,i) => `<div><span>${v||0}</span><i style="height:${Math.round(((v||0)/max)*80)}%"></i>${DN[days[i].getDay()]}</div>`).join("")}</div>
+    <label class="af" style="display:flex;gap:10px;align-items:center;color:var(--ink);font-size:14px"><input type="checkbox" id="noTrack" ${noTrack()?"checked":""} style="width:20px;height:20px">Ne pas compter mes propres visites sur cet appareil</label>
+    <p style="margin:0;font-size:12px;color:var(--mute)">Une vue = une visite (plusieurs pages vues dans la même session comptent une fois). Visiteur unique = un navigateur.</p>`;
+  statsCache = box.innerHTML;
+}
+
 /* ===== Espace admin : formulaires pour tout le contenu ===== */
 const LAB = {name:"Nom complet",photo:"Portrait (navigation, favicon, à propos)",photoOffice:"Photo au bureau (en-tête)",availability:"Badge de disponibilité",heroBadge:"Fiche flottante de l'en-tête",role:"Titre professionnel",tagline:"Accroche",location:"Localisation",facts:"Chiffres clés",value:"Chiffre",label:"Libellé",domains:"Domaines (pastilles sous les boutons)",services:"Ce que je fais",sitesTitle:"Titre de la bande des sites",sitesText:"Texte de la bande des sites",sites:"Sites (un par ligne)",about:"À propos (un paragraphe par ligne)",core:"Compétences clés (une par ligne)",languages:"Langues",level:"Niveau",experience:"Expériences",title:"Intitulé",org:"Organisation",place:"Lieu",period:"Période",current:"Poste actuel (écrire « oui » ou laisser vide)",points:"Réalisations (une par ligne)",projects:"Projets",desc:"Description",tags:"Mots-clés (un par ligne)",demo:"Lien de la démo (https://…)",code:"Lien du code source (GitHub…)",skills:"Compétences",group:"Catégorie",items:"Éléments (un par ligne)",education:"Formation",mention:"Mention",certs:"Certifications",year:"Année",contacts:"Contacts et réseaux",formEmail:"E-mail qui reçoit les messages du formulaire",cvUrl:"Lien de votre CV (PDF, Google Drive…)",emailPro:"E-mail professionnel",emailPriv:"E-mail personnel",waPro:"WhatsApp professionnel",waPriv:"WhatsApp personnel",linkedin:"LinkedIn",github:"GitHub",x:"X (Twitter)",facebook:"Facebook",instagram:"Instagram",theme:"Couleurs et polices",accent:"Couleur d'accent",ink:"Texte (clair)",background:"Fond (clair)",alternate:"Fond alterné (clair)",surface:"Cartes (clair)",darkInk:"Texte (sombre)",darkBackground:"Fond (sombre)",darkAlternate:"Fond alterné (sombre)",darkSurface:"Cartes (sombre)",bodyFont:"Police du texte (nom Google Fonts)",headingFont:"Police des titres (nom Google Fonts)",show:"Sections affichées",custom:"Sections personnalisées",kicker:"Petit titre",text:"Texte",navLabel:"Libellé dans le menu",links:"Liens supplémentaires (pied de page)",url:"Adresse (https://…)",admin:"Code d'accès"};
 const SHOWLAB = {facts:"Chiffres clés",services:"Ce que je fais",sites:"Bande des sites",about:"À propos",experience:"Expériences",projects:"Projets",skills:"Compétences",education:"Formation et certifications",contact:"Contact"};
@@ -1051,9 +1086,10 @@ function F(p, v){
 const GROUPS = [["Apparence : couleurs et polices",["theme"]],["Sections affichées",["show"]],["Identité et en-tête",["name","photo","photoOffice","availability","heroBadge","role","tagline","location","facts","domains"]],["Ce que je fais",["services"]],["Bande des sites",["sitesTitle","sitesText","sites"]],["À propos",["about","core","languages"]],["Expériences",["experience"]],["Projets (avec liens de démo)",["projects"]],["Compétences",["skills"]],["Formation et certifications",["education","certs"]],["Contacts, formulaire et réseaux",["contacts","links"]],["Sections personnalisées (ajouter les vôtres)",["custom"]],["Sécurité : code d'accès",["admin"]]];
 function drawForm(openIdx){
   const opened = openIdx ?? [...document.querySelectorAll("#admForm details")].map((d,i) => d.open ? i : -1).filter(i => i >= 0);
-  $("admForm").innerHTML = `<datalist id="fontList">${FONTS.map(f=>`<option value="${f}">`).join("")}</datalist><p class="note">Modifiez les champs : l'aperçu se met à jour en direct et reste enregistré dans ce navigateur. Pour que tous les visiteurs voient vos changements, cliquez sur « Télécharger le site », puis remplacez index.html sur Vercel.</p>` +
+  $("admForm").innerHTML = `<div class="stc"><div class="sh"><span>Statistiques de visites</span><button class="add" type="button" data-act="stats">Actualiser</button></div><div id="statsBox"></div></div><datalist id="fontList">${FONTS.map(f=>`<option value="${f}">`).join("")}</datalist><p class="note">Modifiez les champs : l'aperçu se met à jour en direct et reste enregistré dans ce navigateur. Pour que tous les visiteurs voient vos changements, cliquez sur « Télécharger le site », puis déposez-le sur Netlify (projet davidalse › Drop new files).</p>` +
     GROUPS.map(([g,keys],i) => `<details class="sec"${arr(opened).includes(i)?" open":""}><summary>${g}</summary><div class="sb">${keys.filter(k => k in W).map(k => F([k], W[k])).join("")}</div></details>`).join("") +
     `<details class="sec"><summary>Avancé : contenu JSON</summary><div class="sb"><textarea id="admJson" style="min-height:300px;font:13px/1.5 'Geist Mono',monospace">${esc(JSON.stringify(W,null,2))}</textarea><button class="add" type="button" data-act="json">Appliquer le JSON</button></div></details>`;
+  if(statsCache){ $("statsBox").innerHTML = statsCache; const nt = $("noTrack"); if(nt) nt.checked = noTrack(); }
 }
 let tm;
 const msg = s => { $("admMsg").textContent = s; };
@@ -1061,6 +1097,7 @@ const commit = note => { D = clone(W); render(); clearTimeout(tm); tm = setTimeo
 $("admForm").addEventListener("input", e => {
   const el = e.target;
   if(el.id === "admNewCode"){ const v = el.value; if(v.length >= 6){ W.admin = {codeHash: sha256(v)}; commit("Nouveau code prêt. Téléchargez et publiez le site pour l'appliquer en ligne."); } else if(v) msg("Le code doit faire au moins 6 caractères."); return; }
+  if(el.id === "noTrack"){ if(el.checked) store.set("da-notrack","1"); else store.del("da-notrack"); msg(el.checked ? "Vos visites sur cet appareil ne seront plus comptées." : "Vos visites sur cet appareil seront comptées."); return; }
   if(!el.dataset.p) return;
   const p = JSON.parse(el.dataset.p);
   setP(W, p, el.type === "checkbox" ? el.checked : el.dataset.a ? el.value.split("\n").map(s => s.trim()).filter(Boolean) : el.value);
@@ -1070,6 +1107,7 @@ $("admForm").addEventListener("input", e => {
 $("admForm").addEventListener("click", e => {
   const b = e.target.closest("button[data-act]"); if(!b) return;
   const act = b.dataset.act;
+  if(act === "stats"){ loadStats(); return; }
   if(act === "json"){ try{ W = JSON.parse($("admJson").value); commit("JSON appliqué."); drawForm(); }catch(err){ msg("JSON invalide : " + err.message); } return; }
   if(act === "noimg"){ W[b.dataset.k] = ""; commit(); drawForm(); return; }
   const p = JSON.parse(b.dataset.p), a = getP(W, p), i = +b.dataset.i, k = p[p.length-1];
@@ -1093,7 +1131,7 @@ $("admForm").addEventListener("change", e => {
 });
 const showAdmin = () => { $("adm").classList.add("on"); document.body.style.overflow = "hidden"; let ok = false; try{ ok = sessionStorage.getItem("da-adm") === "1"; }catch(e){} if(ok) openEditor(); else setTimeout(() => $("admPass").focus(), 50); };
 const hideAdmin = () => { $("adm").classList.remove("on"); document.body.style.overflow = ""; };
-const openEditor = () => { W = clone(D); $("admLogin").hidden = true; $("admForm").hidden = false; $("admFoot").hidden = false; drawForm([2]); };
+const openEditor = () => { W = clone(D); $("admLogin").hidden = true; $("admForm").hidden = false; $("admFoot").hidden = false; drawForm([]); loadStats(); };
 $("adminBtn").addEventListener("click", showAdmin);
 $("admClose").addEventListener("click", hideAdmin);
 $("adm").addEventListener("click", e => { if(e.target.id === "adm") hideAdmin(); });
@@ -1115,8 +1153,8 @@ $("admDl").addEventListener("click", () => {
     doc.querySelector("#adm").classList.remove("on"); doc.querySelector("#admForm").innerHTML = ""; doc.querySelector("#admForm").hidden = true; doc.querySelector("#admFoot").hidden = true; doc.querySelector("#admLogin").hidden = false;
     const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(["<!DOCTYPE html>\n" + doc.outerHTML], {type:"text/html"})); a.download = "index.html";
     document.body.appendChild(a); a.click(); a.remove();
-    msg("index.html téléchargé : remplacez-le sur Vercel. (Le téléchargement ne fonctionne que sur le site en ligne, pas dans l'aperçu Claude.)");
-  }catch(e){ msg("Téléchargement impossible ici : ouvrez le site sur Vercel."); }
+    msg("index.html téléchargé : déposez-le sur Netlify (projet davidalse › Drop new files).");
+  }catch(e){ msg("Téléchargement impossible ici : ouvrez le site en ligne (davidalse.netlify.app)."); }
 });
 if(location.hash === "#admin") showAdmin();
 $("yr").textContent = new Date().getFullYear();
